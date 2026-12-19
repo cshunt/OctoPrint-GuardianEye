@@ -63,27 +63,27 @@ class VisionAnalysisResult:
             "cost": self.cost,
         }
 
+import re
 
 def _parse_verdict(reply):
     """Parse 'VERDICT: OK' or 'VERDICT: FAIL | reason' from AI response."""
     reply = reply.strip()
-    upper = reply.upper()
+    # Strip markdown bold/code formatting that local models often add
+    clean = re.sub(r"[*`]", "", reply).strip()
 
-    if "VERDICT: FAIL" in upper:
-        idx = upper.index("VERDICT: FAIL")
-        after = reply[idx + len("VERDICT: FAIL"):]
-        reason = after.lstrip().lstrip("|").strip()
-        return True, reason or "visual failure detected", 0.95
-
-    if "VERDICT: OK" in upper:
-        idx = upper.index("VERDICT: OK")
-        after = reply[idx + len("VERDICT: OK"):]
-        reason = after.lstrip().lstrip("|").strip()
+    # Match optional 'VERDICT:' prefix followed by FAIL or OK
+    match = re.search(r"(?:^|\bVERDICT\s*[:\-]?\s*)(FAIL|OK)\b\s*\|?\s*(.*)", clean, re.IGNORECASE | re.DOTALL)
+    if match:
+        status = match.group(1).upper()
+        reason = match.group(2).strip()
+        if status == "FAIL":
+            return True, reason or "visual failure detected", 0.95
         return False, reason or "print looks normal", 0.0
 
     # Fallback: if AI didn't follow format, be conservative (OK)
     _logger.warning("Vision response didn't match expected format, treating as OK: %s", reply[:200])
     return False, reply[:200], 0.0
+
 
 
 class VisionProviderBase:
